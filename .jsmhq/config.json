@@ -35,7 +35,8 @@
           "eu.i.posthog.com",
           "us-assets.i.posthog.com",
           "docs.arcjet.com",
-          "decide.arcjet.com"
+          "decide.arcjet.com",
+          "http-intake.logs.us5.datadoghq.com:443"
         ],
         "deny": []
       },
@@ -70,7 +71,10 @@
           "eu.i.posthog.com",
           "us-assets.i.posthog.com",
           "docs.arcjet.com",
-          "decide.arcjet.com"
+          "decide.arcjet.com",
+          "http-intake.logs.us5.datadoghq.com:443",
+          "*.vercel.app",
+          "askwell-git-p0s-t01-monorepo-dshah96-uicedus-projects.vercel.app:443"
         ],
         "deny": []
       },
@@ -105,7 +109,9 @@
           "eu.i.posthog.com",
           "us-assets.i.posthog.com",
           "docs.arcjet.com",
-          "decide.arcjet.com"
+          "decide.arcjet.com",
+          "http-intake.logs.us5.datadoghq.com:443",
+          "*.vercel.app"
         ],
         "deny": []
       },

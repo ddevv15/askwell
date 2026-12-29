@@ -5,7 +5,187 @@
       "title": "Backlog",
       "status": "active",
       "order": 0
+    },
+    {
+      "id": "P0S",
+      "title": "Phase 0 — Setup",
+      "status": "active",
+      "order": 1
+    },
+    {
+      "id": "P1F",
+      "title": "Phase 1 — Foundation",
+      "status": "active",
+      "order": 2
     }
   ],
-  "tasks": []
+  "tasks": [
+    {
+      "id": "P0S-T01",
+      "boardId": "P0S",
+      "title": "Monorepo + Next.js app + Vercel preview",
+      "ownerId": "dwight",
+      "status": "done",
+      "needs": [],
+      "prNumber": 1,
+      "description": "Goal: an empty app that builds and deploys (plan.md Phase 0). Everything later builds on this. Phase 0 is a single task, so you also do the Vercel preview check at the end.\n\nRead: project.md §3 (Stack), §4 (Environments), §10 (Repo layout), §11 (Environment variables), and §9 \"Secrets\" row. Use the installed `next-dev-loop` / Vercel skills and current docs, not memory.\n\nDecisions already made (don't change them):\n- pnpm workspaces, no Turborepo. Pin pnpm via `packageManager` in the root package.json. Node 24 (`engines.node` + `.nvmrc`).\n- Package names: `@askwell/web`, `@askwell/widget`, `@askwell/shared`, `@askwell/db`.\n- No `src/` dir in apps/web (CLAUDE.md expects `apps/web/lib/...` and `apps/web/components`).\n\nSteps:\n1. Root: `pnpm-workspace.yaml` (apps/*, packages/*), `package.json` with scripts `dev`, `typecheck`, `lint`, `test`, `build`. Each one runs across the workspace and fails if any package fails. Add `tsconfig.base.json` with `strict: true`, and have every package extend it.\n2. `apps/web`: Next.js (latest stable, App Router), TypeScript, Tailwind, ESLint. The home page `/` is a plain placeholder showing `APP_NAME` imported from `@askwell/shared`. Never hardcode the name. Use `transpilePackages` (or equivalent) so the app reads shared's TS source.\n3. `apps/widget`: vanilla TypeScript. `src/index.ts` is an empty placeholder loader. esbuild bundles it, minified, as an IIFE to `dist/widget.js`. The `build` script fails if the output is over 5 KB (§3). Don't wire it into apps/web yet; Phase 2 does that.\n4. `packages/shared`: export `APP_NAME = \"Askwell\"` from `index.ts`, with one Vitest test. No zod or API types yet; Phase 1 adds them.\n5. `packages/db`: a stub package with a placeholder `types.ts` and a comment that Phase 1 generates it. No pglite, no Supabase CLI, no `supabase/` folder; Phase 1 Lane A owns those.\n6. Vitest: `pnpm test` runs every package's tests and passes. Packages with no tests yet must not fail.\n7. `.env.example`: every variable in §11, no values, with a short comment on each saying what it is. `.gitignore` covers node_modules, .next, dist, coverage, .vercel, *.tsbuildinfo, .DS_Store, `.env` and `.env*.local`, but NOT `.env.example`.\n8. CI (product owner asked for it): `.github/workflows/ci.yml` runs on pull_request and push to main. It does pnpm install (frozen lockfile, with cache), then typecheck, lint, test, build. Use Node 24 and the pinned pnpm.\n9. Short root `README.md`: prerequisites, install, the commands table.\n10. Open the PR. The product owner is connecting Vercel in parallel (Root Directory = `apps/web`, automatic promotion off). When the Vercel comment shows on the PR, get the preview URL as CLAUDE.md says, request `/` with the `x-vercel-protection-bypass` header, and confirm it returns 200 and shows the app name. Put the URL in the PR body. If the Vercel build fails because of repo setup (monorepo root, pnpm, workspace packages), fix it on the branch. If Vercel isn't connected yet or `*.vercel.app` is blocked, call request_access for `*.vercel.app`, set your status to blocked with the reason, and tell Michael.\n\nNew dependencies (next, react, tailwind, eslint, typescript, vitest, esbuild): name them and why in the PR body.",
+      "files": [
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        ".npmrc",
+        ".nvmrc",
+        "tsconfig.base.json",
+        "eslint.config.mjs",
+        "vitest.config.ts",
+        "vitest.workspace.ts",
+        ".gitignore",
+        ".env.example",
+        "README.md",
+        ".github/workflows/ci.yml",
+        "apps/web/",
+        "apps/widget/",
+        "packages/shared/",
+        "packages/db/"
+      ],
+      "doneWhen": "- On a fresh clone, `pnpm install --frozen-lockfile` succeeds, and `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` all pass at the root.\n- The folder layout matches project.md §10 (apps/web, apps/widget, packages/shared, packages/db).\n- `pnpm dev` serves `/` locally and the page shows \"Askwell\". `grep -r \"Askwell\" apps/web --include=*.ts --include=*.tsx` finds no hardcoded name (it comes from `APP_NAME`).\n- `pnpm --filter @askwell/widget build` writes `apps/widget/dist/widget.js` under 5 KB, and the build fails if the bundle goes over 5 KB.\n- Every package's tsconfig has `strict: true`, and no `any` anywhere.\n- `.env.example` lists every §11 variable with empty values. `git check-ignore .env` matches; `git check-ignore .env.example` does not.\n- The GitHub Actions CI run on the PR is green.\n- The Vercel preview of the PR is ready. `curl -H \"x-vercel-protection-bypass: $VERCEL_AUTOMATION_BYPASS_SECRET\" <preview>/` returns 200 with the app name in the HTML. The preview URL is in the PR body.",
+      "note": "Vercel preview verified: HTTP 200, <title>Askwell</title> (commit 95a1730). PR body updated with the preview URL; all done-when items are checked."
+    },
+    {
+      "id": "P1F-T01",
+      "boardId": "P1F",
+      "title": "Shared contract: plan limits + API types",
+      "ownerId": "dwight",
+      "status": "in-review",
+      "needs": [],
+      "prNumber": 2,
+      "description": "Lane A (contract + database). Build the contract every later phase imports. `packages/shared` is a contract: this task is the only one editing it in Phase 1.\n\nRead: project.md §5 (Plans), §8 (API routes), §9 (Cost abuse: message length), §7 (column enums). CLAUDE.md \"Code conventions\".\n\nSteps:\n1. `PLAN_LIMITS` keyed by plan (`free`, `pro`): projects (1/5), messagesPerMonth (100/2000), knowledgeSources (3/25), and the customize allowances from §5 (custom color, any corner, custom label, animations allowed, custom header, badge hidden). Export a `Plan` type (`\"free\" | \"pro\"`). This is the single place plan limits live.\n2. Shared enums/types used by the DB and API: widget position (4 corners), animation (`fade`/`slide`/`scale`), knowledge source type (`text`/`pdf`/`md`/`txt`), source status (`uploading`/`processing`/`ready`/`failed`), message role (`visitor`/`bot`). Export the default widget config (Free defaults).\n3. Add `zod` and write a schema + inferred request/response type for every route in §8: public (`GET /api/widget/config`, `POST /api/widget/chat`), owner (projects CRUD, knowledge paste/upload-url/finalize, delete knowledge, conversations list/thread, config PATCH) and system (`/api/posthog-config`). Include the error shape `{ error: { code, message } }` with an error-code union. Set a message length limit constant (pick a sane value, e.g. 1000 chars, and name it) and file limits (10 MB; pdf/md/txt).\n4. Keep `APP_NAME`. Split into files under `packages/shared/` if it helps; re-export from `index.ts`.\n5. Vitest tests for the schemas (valid + invalid input) and PLAN_LIMITS values matching §5.\n\nNo app code, no DB. If something in §8 is ambiguous, ask the lead rather than guess.\n\nLockfile: you may touch `pnpm-lock.yaml` (adding zod). On a conflict, rebase on main and re-run `pnpm install`; never hand-edit it.",
+      "files": [
+        "packages/shared/**",
+        "pnpm-lock.yaml"
+      ],
+      "doneWhen": "- `PLAN_LIMITS` and `Plan` are exported from `@askwell/shared` and match §5 exactly (test proves it)\n- Every route in §8 has a zod schema and request/response types exported from `@askwell/shared`\n- Error shape `{ error: { code, message } }` type is exported\n- Schema tests cover valid and invalid input for each route\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass\n- PR opened with Vercel preview URL, and `zod` named as a new dependency in the PR body",
+      "note": "Shared contract: PLAN_LIMITS, enums, default widget config, limits, error shape, zod schemas for all §8 routes. All checks + CI pass, preview ready. PR body lists the choices project.md doesn't spell out (defaults, status codes, response shapes) for review."
+    },
+    {
+      "id": "P1F-T02",
+      "boardId": "P1F",
+      "title": "Schema migration: tables, RLS, grants",
+      "ownerId": "dwight",
+      "status": "in-review",
+      "needs": [],
+      "prNumber": 4,
+      "description": "Lane A. The whole Phase 1 database in one migration, tested on pglite. This task is the only one changing the schema in Phase 1.\n\nRead: project.md §3 (Database, Data access, Migrations rows), §4 (Shared dev database, Migrations), §7 (Data model + role table), §9 (Database API, Tenant leak). CLAUDE.md \"Database rules\". Load the `supabase` and `supabase-postgres-best-practices` skills first.\n\nSteps:\n1. `packages/db/supabase-pglite.ts`: a test helper that starts pglite with the vector extension, stubs Supabase's roles (`anon`, `authenticated`, `service_role`) and `auth.jwt()` (settable per test), and runs every file in `supabase/migrations` in order.\n2. `supabase/migrations/<UTC timestamp>_init_schema.sql`:\n   - `create extension vector`.\n   - All 7 tables from §7 with PKs, FKs (`on delete cascade` from projects down; chunks deleted with their source), check constraints for the enums (plan, position, animation, type, status, role), `public_key` unique, sensible defaults (`plan` default `free`, `messages_used` 0, `period_start` now, `created_at` now). `embedding vector(1536)` with an HNSW index (cosine). Index the FK columns.\n   - RLS on for every table. SECURITY DEFINER helpers `owned_project_ids()` / `owned_conversation_ids()` (`search_path = ''`), reading `auth.jwt()->>'sub'`.\n   - Policies exactly per §7: `authenticated` may SELECT rows in its own projects (and its own `accounts` row), UPDATE `projects.name` only (column-level grant), DELETE its own projects. Nothing else.\n   - Grants: `anon` gets nothing on tables or functions; `service_role` everything; TRUNCATE revoked from API roles; EXECUTE on the helpers revoked from `PUBLIC`/`anon`, granted only where needed.\n   - Do NOT add `create_project`, `reserve_knowledge_source`, `consume_message`, `save_chat_turn`, `match_chunks` or `owner_activity`: they ship with their routes in Phases 2–3. Do NOT create the Storage bucket (Phase 3).\n3. Tests (Vitest on pglite): owner A cannot see owner B's rows in any table; owner can rename but not change other project columns; owner can delete own project and children cascade; owner cannot INSERT anywhere; `anon` can read/write nothing; `service_role` can do everything.\n4. `packages/db/types.ts`: the Supabase-generated types for this schema (generate them from the migration, e.g. Supabase CLI `gen types` against pglite, or match the generator's format exactly). Remove the placeholder.\n5. After the PR merges: apply the migration to the dev project through the Supabase MCP (recording the file's version), regenerate types with the MCP's type generator and confirm no diff. If there is a diff, open a small follow-up PR.\n\nNever run a local Supabase stack or Docker DB. Never apply the migration to dev before merge.\n\nLockfile: you may touch `pnpm-lock.yaml` (pglite, supabase CLI). On a conflict, rebase on main and re-run `pnpm install`; never hand-edit it.",
+      "files": [
+        "supabase/**",
+        "packages/db/**",
+        "pnpm-lock.yaml",
+        "package.json",
+        "vitest.config.ts"
+      ],
+      "doneWhen": "- `supabase/migrations/<ts>_init_schema.sql` creates all 7 §7 tables, pgvector, HNSW index, RLS helpers, policies and grants\n- pglite tests prove: cross-owner reads return nothing; owner can only rename/delete own projects; owner cannot insert; anon gets nothing; service_role can do everything; deleting a project cascades\n- `packages/db/types.ts` holds the generated types (placeholder gone)\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass\n- PR opened with Vercel preview URL; new dependencies named in the PR body\n- After merge: migration applied to dev via the Supabase MCP, types regenerated with no diff (reported to the lead)",
+      "note": "Init schema migration + pglite helper + 96 RLS/grant tests + generated-format types. All checks and CI pass, preview 200. Choices to review in the PR body (helpers in `private` schema, no widget_configs defaults, composite chunk FK). Post-merge step 5 needs the Supabase MCP, which isn't connected ye"
+    },
+    {
+      "id": "P1F-T03",
+      "boardId": "P1F",
+      "title": "Clerk auth: sign in, sign up, protection",
+      "ownerId": "jim",
+      "status": "in-review",
+      "needs": [],
+      "prNumber": 3,
+      "description": "Lane B (auth + shells). Add Clerk so owners can sign up and the dashboard is protected.\n\nRead: project.md §6.2 (Auth), §8 (which routes are public vs owner), §9 (Secrets), §13 (sign-in uses Clerk's default look). Load the `clerk`, `clerk-setup` and `clerk-nextjs-patterns` skills first and follow current Clerk docs for Next.js 16 (route protection lives in `proxy.ts`).\n\nKeys: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` (already in `.env.example`). If you don't have them, stop and ask; the product owner adds them.\n\nSteps:\n1. Add `@clerk/nextjs`. Wrap the root layout in `ClerkProvider`.\n2. `apps/web/proxy.ts` with `clerkMiddleware`: protect `/dashboard(.*)` and owner API routes (`/api/projects(.*)`, `/api/knowledge(.*)`, `/api/conversations(.*)`). Leave public: `/`, sign-in/up, `/embed(.*)`, `/api/widget(.*)`, `/api/clerk/webhook`, `/api/posthog-config`.\n3. Sign-in and sign-up pages (`app/sign-in/[[...sign-in]]`, `app/sign-up/[[...sign-up]]`) with Clerk's default components. Email + password and Google (Google is enabled in the Clerk dashboard by the product owner).\n4. After sign-up/sign-in → `/dashboard`. After sign-out → `/sign-in`.\n5. A placeholder `app/dashboard/page.tsx` showing the user is signed in, with a sign-out button. B2 replaces it with the real shell.\n6. A test for the route matcher (public vs protected paths).\n\nNo secret in `NEXT_PUBLIC_*` other than the publishable key. Don't style beyond defaults; tokens come in B2.\n\nLockfile: you may touch `pnpm-lock.yaml` and `apps/web/package.json`. On a conflict, rebase on main and re-run `pnpm install`; never hand-edit the lockfile.",
+      "files": [
+        "apps/web/app/layout.tsx",
+        "apps/web/proxy.ts",
+        "apps/web/app/sign-in/**",
+        "apps/web/app/sign-up/**",
+        "apps/web/app/dashboard/page.tsx",
+        "apps/web/lib/auth/**",
+        "apps/web/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "doneWhen": "- On the Vercel preview: sign up with email → land on `/dashboard`\n- Signed out, visiting `/dashboard` redirects to sign-in\n- Sign out → redirected to `/sign-in`\n- `/` and `/api/widget/*` stay reachable signed out (matcher test proves the public/protected split)\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass\n- PR opened with preview URL; `@clerk/nextjs` named in the PR body",
+      "note": "PR #3 open. Typecheck, lint, test and build pass, and the Vercel preview built. The 3 preview done-when checks are still pending: I'm waiting on *.vercel.app access and the Clerk keys (sandbox + Vercel Preview env). I'll run them and update the PR when those land."
+    },
+    {
+      "id": "P1F-T04",
+      "boardId": "P1F",
+      "title": "Supabase clients: owner + service",
+      "ownerId": null,
+      "status": "todo",
+      "needs": [
+        "P1F-T02",
+        "P1F-T03"
+      ],
+      "prNumber": null,
+      "description": "Lane A. The two only ways the app reaches the database.\n\nRead: project.md §3 (Data access, Auth rows), §7 (role table), §9 (Tenant leak, Secrets), §11. CLAUDE.md \"Database rules\". Load the `supabase` and `clerk-nextjs-patterns` skills first; follow Supabase's current Clerk third-party auth docs.\n\nNeeds: P1F-T02 (generated types in `packages/db/types.ts`) and P1F-T03 (`@clerk/nextjs` installed) merged. Pull main first.\n\nSteps:\n1. Add `@supabase/supabase-js`, `server-only`, and `@askwell/db` (workspace) to `apps/web`.\n2. `apps/web/lib/supabase/owner.ts`: `createOwnerClient()` typed with `Database`, using `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and passing the owner's Clerk session token via the `accessToken` option (from `auth().getToken()`), so RLS reads `auth.jwt()->>'sub'`. Server side (server components, route handlers). No session persistence.\n3. `apps/web/lib/supabase/service.ts`: `import \"server-only\"`; `createServiceClient()` typed with `Database`, using `SUPABASE_SECRET_KEY`. This is the ONLY file that reads `SUPABASE_SECRET_KEY`. Comment the rule from §9: use only after the route checked ownership/plan.\n4. Fail loudly with a clear error if a required env var is missing.\n5. Tests: owner client forwards the Clerk token (mock `auth`), service client uses the secret key, a grep-style test that no other file under `apps/web` reads `SUPABASE_SECRET_KEY`.\n6. On the dev project (migration applied by you after T02 merged): verify on the Vercel preview or locally that a signed-in owner's `select` on `accounts` via the owner client returns only their row (empty is fine) and doesn't error. Describe how you checked in the PR.\n\nDon't add `getOwnedProject` or any routes; those come in Phase 2.\n\nLockfile: you may touch `pnpm-lock.yaml` and `apps/web/package.json`. On a conflict, rebase on main and re-run `pnpm install`; never hand-edit the lockfile.",
+      "files": [
+        "apps/web/lib/supabase/**",
+        "apps/web/package.json",
+        "pnpm-lock.yaml"
+      ],
+      "doneWhen": "- `createOwnerClient()` and `createServiceClient()` exist in `apps/web/lib/supabase`, typed with the generated `Database`\n- `service.ts` imports `server-only`; a test proves no other file reads `SUPABASE_SECRET_KEY`\n- A signed-in owner query through the owner client succeeds against dev with RLS applied (how it was checked is in the PR)\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass\n- PR opened with preview URL; new dependencies named in the PR body",
+      "note": null
+    },
+    {
+      "id": "P1F-T05",
+      "boardId": "P1F",
+      "title": "Design tokens + dashboard shell",
+      "ownerId": null,
+      "status": "todo",
+      "needs": [
+        "P1F-T03"
+      ],
+      "prNumber": null,
+      "description": "Lane B. The look every page shares, and the empty dashboard owners land on.\n\nRead: project.md §13 (Design: all of it), §6.2 (Auth), §1 (Users). CLAUDE.md \"Code conventions\" (UI, App name).\n\nNeeds: P1F-T03 (Clerk auth) merged. Pull main first.\n\nSteps:\n1. Design tokens in `apps/web/app/globals.css` (Tailwind v4 `@theme`): one set of colors (black/white/grays), radius, shadows, blur, plus a glass panel recipe (blurred, translucent). Both the light dashboard and the dark landing page must be buildable from these tokens.\n2. Reusable components in `apps/web/components/ui/` (e.g. `GlassPanel`, `Button`, `EmptyState`, `Spinner`/loading, `ErrorState`). Keep them small and tested where they have logic.\n3. `apps/web/app/dashboard/layout.tsx`: light, monochrome, glass. Sidebar (collapses to a top bar/menu under 768 px) with `APP_NAME` from `@askwell/shared`, nav items **Projects** (`/dashboard`) and **Billing** (`/dashboard/billing`, placeholder page), and Clerk's `UserButton` (sign out → `/sign-in`).\n4. Replace the placeholder `app/dashboard/page.tsx` with an empty state: \"No projects yet\" with a disabled \"Create project\" button (Phase 2 wires it). Add `loading.tsx` and `error.tsx` for the dashboard segment.\n5. Page titles use `APP_NAME`.\n\nNo new dependencies (use CSS for effects). Don't touch the landing page (`app/page.tsx`); that's P1F-T06. Don't touch `apps/web/lib/supabase/**` (Dwight's task runs in parallel).",
+      "files": [
+        "apps/web/app/globals.css",
+        "apps/web/app/dashboard/**",
+        "apps/web/components/**"
+      ],
+      "doneWhen": "- Tokens (colors, radius, shadows, blur, glass) defined once in `globals.css`\n- On the Vercel preview: signed in, `/dashboard` shows the light glass shell with Projects + Billing nav, `APP_NAME`, user menu, and the empty state\n- Sign out from the user menu → `/sign-in`\n- Layout works at 375 px wide (no horizontal scroll, nav reachable)\n- Dashboard has loading and error states\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass; PR has the preview URL and a screenshot at desktop and 375 px",
+      "note": null
+    },
+    {
+      "id": "P1F-T06",
+      "boardId": "P1F",
+      "title": "Landing page (static)",
+      "ownerId": null,
+      "status": "todo",
+      "needs": [
+        "P1F-T05",
+        "P1F-T01"
+      ],
+      "prNumber": null,
+      "description": "Lane B. The public face of the app. Static for now: the live widget arrives in Phase 6.\n\nRead: project.md §6.1 (Landing page), §5 (Plans: pricing must match), §2 step 1, §13 (Landing page: dark, simple motion; Responsive). CLAUDE.md \"Code conventions\" (App name).\n\nNeeds: P1F-T05 (tokens + UI components) and P1F-T01 (`PLAN_LIMITS` in `@askwell/shared`) merged. Pull main first.\n\nSteps:\n1. Replace `apps/web/app/page.tsx` with the landing page, built from the shared tokens and `components/ui`. Dark, black and white with glass panels.\n2. Sections: hero (headline, subline, \"Start free\" → `/sign-up`), how it works (3 steps: add your info, copy one script tag, visitors get answers), live demo (a static mock of the chat panel with a clear \"live demo coming soon\" or a looping mock conversation; no real widget, no API calls), pricing (Free vs Pro table rendered from `PLAN_LIMITS`, never hardcoded numbers), install snippet (example `<script>` tag with a placeholder key, copy button), footer.\n3. Simple motion: subtle entrance and scroll-reveal animations with CSS (+ a tiny IntersectionObserver hook if needed). Respect `prefers-reduced-motion`.\n4. Name from `APP_NAME`, never hardcoded. Signed-in visitors see \"Go to dashboard\" instead of \"Start free\" (Clerk `<SignedIn>`/`<SignedOut>` or `auth()`).\n5. Test: pricing component renders the values from `PLAN_LIMITS`.\n\nNo new dependencies. Put landing-only components in `apps/web/components/landing/`. Don't edit `components/ui` (ask the lead if a shared component needs a change).",
+      "files": [
+        "apps/web/app/page.tsx",
+        "apps/web/components/landing/**"
+      ],
+      "doneWhen": "- On the Vercel preview, `/` shows hero, how it works (3 steps), demo mock, pricing, install snippet, footer, in the dark glass style\n- Pricing numbers come from `PLAN_LIMITS` and match §5 (test proves it)\n- \"Start free\" opens sign-up; signed in, the CTA goes to `/dashboard`\n- Entrance/scroll animations play, and are off with `prefers-reduced-motion`\n- No horizontal scroll at 375 px\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass; PR has the preview URL and screenshots at desktop and 375 px",
+      "note": null
+    },
+    {
+      "id": "P1F-T07",
+      "boardId": "P1F",
+      "title": "Account row on first sign-in",
+      "ownerId": null,
+      "status": "todo",
+      "needs": [
+        "P1F-T02",
+        "P1F-T04",
+        "P1F-T05"
+      ],
+      "prNumber": null,
+      "description": "Lane B. Every owner gets an `accounts` row (plan `free`) the first time they reach the dashboard. Decision: done on first dashboard load, not via the Clerk webhook (the webhook arrives in Phase 5 and will only update `plan`).\n\nRead: project.md §6.2 (Account row), §7 (accounts table, role table), §9 (Tenant leak, Plan bypass). CLAUDE.md \"Database rules\" and \"Security rules\".\n\nNeeds: P1F-T02 (accounts table, applied to dev), P1F-T04 (`createServiceClient`) and P1F-T05 (dashboard layout) merged. Pull main first.\n\nSteps:\n1. `apps/web/lib/accounts.ts`: `ensureAccount(clerkUserId)`: upsert into `accounts` with `on conflict (clerk_user_id) do nothing` (`ignoreDuplicates`) using the service client. The user ID comes from Clerk's `auth()` on the server, never from the client. Never overwrite an existing `plan`.\n2. Call it from `apps/web/app/dashboard/layout.tsx` (server) before rendering. Cheap path: it's one idempotent statement; don't add caching that could skip it for a new user.\n3. On failure, show the dashboard error state (don't render a half-working dashboard).\n4. Tests: creates the row for a new user; second call is a no-op; existing `pro` plan is not reset to `free` (mock the service client, or run against pglite with the migration).\n5. Check on the Vercel preview: sign up a new user, then confirm the row exists in dev (Supabase MCP, read-only `select`). Put how you checked in the PR.\n\nNo schema change. Don't edit `apps/web/lib/supabase/**`.",
+      "files": [
+        "apps/web/lib/accounts.ts",
+        "apps/web/lib/accounts.test.ts",
+        "apps/web/app/dashboard/layout.tsx"
+      ],
+      "doneWhen": "- New user signs up on the Vercel preview → lands on the empty dashboard → an `accounts` row with plan `free` exists in dev for their Clerk user ID\n- Signing in again creates no duplicate and doesn't change `plan`\n- The user ID is read from Clerk on the server only\n- Tests cover new user, repeat call, and existing `pro` plan\n- `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass; PR has the preview URL",
+      "note": null
+    }
+  ]
 }

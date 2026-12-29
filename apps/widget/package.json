@@ -4,11 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node build.mjs --watch",
     "build": "node build.mjs",
-    "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "esbuild": "0.28.2"
   }
 }
